@@ -12,10 +12,9 @@
   $: isFirst = $page.url.searchParams.get('first') === '1';
 
   const STATUS = {
-    pending:      { label: 'Not yet drafted', color: 'muted' },
-    ready:        { label: 'Draft ready',     color: 'sage'  },
-    draft_started:{ label: 'Draft started',   color: 'amber' },
-    review_first: { label: 'Review first',    color: 'terra' },
+    pending:       { label: 'Not yet drafted', color: 'muted'   },
+    ready:         { label: 'Draft ready',     color: 'ready'   },
+    draft_started: { label: 'Draft started',   color: 'started' },
   };
 
   let email        = null;
@@ -279,16 +278,8 @@
             <div class="gen-error">{generateError}</div>
           {/if}
 
-          <!-- Review first — reason note -->
-          {#if email.draft_status === 'review_first' && draft?.context_used?.review_reason}
-            <div class="review-reason">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              {draft.context_used.review_reason}
-            </div>
-          {/if}
-
           <!-- Draft reply box -->
-          {#if (email.draft_status === 'ready' || email.draft_status === 'draft_started' || email.draft_status === 'review_first') && draftText}
+          {#if (email.draft_status === 'ready' || email.draft_status === 'draft_started') && draftText}
             <div class="draft-box">
               <textarea
                 class="draft-textarea"
@@ -302,11 +293,7 @@
             <!-- Draft started note -->
             {#if email.draft_status === 'draft_started'}
               <div class="draft-started-note">
-                This draft includes a follow-up question. Review and edit as needed before sending.
-              </div>
-            {:else if email.draft_status === 'review_first'}
-              <div class="draft-started-note draft-started-terra">
-                Freely prepared a safe starting point. Edit carefully before sending.
+                Review and edit before sending.
               </div>
             {/if}
 
@@ -602,10 +589,9 @@
     letter-spacing: 0.02em;
   }
 
-  .status-muted { background: var(--surface);   color: var(--text-3); }
-  .status-ready  { background: var(--ready-bg);   color: var(--ready);   }
-  .status-started { background: var(--started-bg);  color: var(--started);  }
-  .status-review { background: var(--review-bg);  color: var(--review);  }
+  .status-muted   { background: var(--surface);    color: var(--text-3);  }
+  .status-ready   { background: var(--ready-bg);   color: var(--ready);   }
+  .status-started { background: var(--started-bg); color: var(--started); }
 
   .btn-generate {
     display: inline-flex;
@@ -631,9 +617,9 @@
 
   .gen-error {
     font-size: 13px;
-    color: var(--review);
-    background: var(--review-bg);
-    border: 1px solid var(--review-border);
+    color: #9B4A3A;
+    background: #FDF0ED;
+    border: 1px solid #EDD0C8;
     padding: 10px 14px;
     border-radius: var(--radius);
   }
@@ -759,21 +745,6 @@
     border-radius: 99px;
   }
 
-  .review-reason {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 10px 14px;
-    background: var(--review-bg);
-    border: 1px solid var(--review-border);
-    border-radius: var(--radius);
-    font-size: 13px;
-    color: var(--review);
-    line-height: 1.5;
-  }
-
-  .review-reason svg { flex-shrink: 0; margin-top: 1px; }
-
   .draft-started-note {
     font-size: 12.5px;
     color: var(--started);
@@ -781,12 +752,6 @@
     background: var(--started-bg);
     border: 1px solid var(--started-border);
     border-radius: var(--radius);
-  }
-
-  .draft-started-terra {
-    color: var(--review);
-    background: var(--review-bg);
-    border-color: var(--review-border);
   }
 
   /* Context chips */

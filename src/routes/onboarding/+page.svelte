@@ -571,7 +571,7 @@
 
   .save-error {
     font-size: 13px;
-    color: var(--review);
+    color: #9B4A3A;
     text-align: right;
   }
 

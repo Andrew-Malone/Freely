@@ -49,13 +49,9 @@ ${identity?.signature ? `[Your Name]\n${identity.signature}` : '[Your Name]'}
 DRAFTING PHILOSOPHY:
 You are a momentum engine. Your job is to move every conversation forward. Always produce a draft.
 
-STATUS GUIDE:
+Use ready when you can write a confident, complete reply.
 
-ready — Write a confident, complete reply. Use this as often as possible.
-
-draft_started — Write a useful partial reply that still moves things forward. Use when you're naturally asking a clarifying question inside the draft, or giving general guidance where you can't confirm specifics. Good for exploratory, open-ended, or wholesale inquiries.
-
-review_first — Use ONLY for genuine risk situations: legal threats, chargebacks, financial disputes, aggressive or threatening language, or cases where a wrong reply could cause real harm. Even here, write a safe acknowledgment, summarize what the customer wants, and include a brief review_reason field.
+Use draft_started for everything else — partial replies, exploratory responses, clarifying questions, sensitive situations requiring a careful acknowledgment, or emails with attachments you haven't seen. A safe acknowledgment for a difficult email is still a useful draft_started — it moves things forward.
 
 Never block drafting for:
 - Missing customer name (omit it; never write [Name] or similar)
@@ -65,8 +61,7 @@ Never block drafting for:
 
 RESPONSE FORMAT — valid JSON only, no code fences:
 Confident complete reply: {"status":"ready","draft":"<reply>","context_used":{"faq":${usedFaq},"hours":${usedHours},"rules":${usedRules}}}
-Partial or exploratory reply: {"status":"draft_started","draft":"<partial reply>","context_used":{"faq":${usedFaq},"hours":${usedHours},"rules":${usedRules}}}
-Sensitive — safe acknowledgment only: {"status":"review_first","draft":"<safe acknowledgment>","review_reason":"<one sentence why this needs careful review>","context_used":{"faq":${usedFaq},"hours":${usedHours},"rules":${usedRules}}}`,
+Everything else — partial, cautious, or exploratory: {"status":"draft_started","draft":"<reply>","context_used":{"faq":${usedFaq},"hours":${usedHours},"rules":${usedRules}}}`,
   ].filter(Boolean).join('\n\n');
 
   return sections;
@@ -122,12 +117,8 @@ ${body}`,
     throw error(500, 'Invalid response from drafting service');
   }
 
-  const validStatuses = ['ready', 'draft_started', 'review_first'];
-  const status = validStatuses.includes(result.status) ? result.status : 'ready';
-  const contextUsed = {
-    ...(result.context_used ?? {}),
-    ...(result.review_reason ? { review_reason: result.review_reason } : {}),
-  };
+  const status      = result.status === 'draft_started' ? 'draft_started' : 'ready';
+  const contextUsed = result.context_used ?? {};
 
   if (result.draft) {
     await locals.supabase
@@ -137,7 +128,7 @@ ${body}`,
         user_id:        user.id,
         body:           result.draft,
         model:          'gpt-4o-mini',
-        prompt_version: 'v4',
+        prompt_version: 'v5',
         context_used:   contextUsed,
         generated_at:   new Date().toISOString(),
       }, { onConflict: 'email_id' });

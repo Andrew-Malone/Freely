@@ -54,9 +54,8 @@
   });
 
   const STATUS = {
-    ready:             { label: 'Draft ready',   color: 'ready',  icon: '●' },
-    draft_started:     { label: 'Draft started', color: 'started', icon: '◐' },
-    review_carefully:  { label: 'Review first',  color: 'review', icon: '▲' },
+    ready:         { label: 'Draft ready',   color: 'ready',   icon: '●' },
+    draft_started: { label: 'Draft started', color: 'started', icon: '◐' },
   };
 
   function formatDate(iso) {
@@ -208,14 +207,30 @@
 
       <!-- Tabs -->
       <nav class="tabs" style="animation-delay: 40ms">
-        <button class="tab" class:active={tab === 'inbox'} on:click={() => (tab = 'inbox')}>
-          Inbox
-          <span class="badge" class:sage={tab === 'inbox'}>{inboxEmails.length}</span>
-        </button>
-        <button class="tab" class:active={tab === 'skipped'} on:click={() => (tab = 'skipped')}>
-          Filtered out
-          <span class="badge" class:muted={true}>{skipped.length}</span>
-        </button>
+        <div class="tabs-left">
+          <button class="tab" class:active={tab === 'inbox'} on:click={() => (tab = 'inbox')}>
+            Inbox
+            <span class="badge" class:active={tab === 'inbox'}>{inboxEmails.length}</span>
+          </button>
+          <button class="tab" class:active={tab === 'skipped'} on:click={() => (tab = 'skipped')}>
+            Filtered out
+            <span class="badge" class:muted={true}>{skipped.length}</span>
+          </button>
+        </div>
+
+        <!-- Status legend -->
+        {#if tab === 'inbox' && inboxEmails.length > 0}
+          <div class="legend">
+            <div class="legend-item">
+              <span class="legend-icon status-ready">{STATUS.ready.icon}</span>
+              <span>{STATUS.ready.label}</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-icon status-started">{STATUS.draft_started.icon}</span>
+              <span>{STATUS.draft_started.label}</span>
+            </div>
+          </div>
+        {/if}
       </nav>
 
       <!-- List -->
@@ -228,26 +243,17 @@
           >
             <button class="card-btn" on:click={() => goto(`/inbox/${email.id}`)}>
 
-              {#if s}
-                <div class="status status-{s.color}">
-                  <span class="status-icon" aria-hidden="true">{s.icon}</span>
-                  {s.label}
-                </div>
-              {/if}
-
               <div class="card-body">
                 <div class="row1">
                   <span class="sender" class:bold={!email.is_read}>{email.from_name || email.from_email}</span>
+                  <div class="subject" class:bold={!email.is_read}>{email.subject}</div>
+                  {#if s}
+                    <div class="status status-{s.color}" title={s.label}>
+                      <span class="status-icon" aria-hidden="true">{s.icon}</span>
+                    </div>
+                  {/if}
                   <span class="date">{formatDate(email.received_at)}</span>
                 </div>
-                <div class="subject" class:bold={!email.is_read}>{email.subject}</div>
-                <div class="snippet">{email.snippet}</div>
-              </div>
-
-              <div class="chevron" aria-hidden="true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6"/>
-                </svg>
               </div>
 
             </button>
@@ -443,10 +449,17 @@
   /* Tabs */
   .tabs {
     display: flex;
-    gap: 2px;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
     border-bottom: 1px solid var(--border-light);
     margin-bottom: 18px;
     animation: up 0.5s var(--ease) both;
+  }
+
+  .tabs-left {
+    display: flex;
+    gap: 2px;
   }
 
   .tab {
@@ -469,6 +482,35 @@
     border-bottom-color: var(--accent);
   }
 
+  /* Legend */
+  .legend {
+    display: flex;
+    gap: 18px;
+    padding: 8px 0;
+    font-size: 12px;
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .legend-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+
+  .legend-icon.status-ready   { background: var(--ready-bg);   color: var(--ready);   }
+  .legend-icon.status-started { background: var(--started-bg); color: var(--started); }
+
   .badge {
     font-size: 11px;
     font-weight: 600;
@@ -479,7 +521,7 @@
     transition: all 0.2s;
   }
 
-  .badge.sage {
+  .badge.active {
     background: rgba(232, 184, 109, 0.12);
     color: var(--accent);
   }
@@ -489,7 +531,10 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    overflow: hidden;
   }
 
   .card {
@@ -499,17 +544,19 @@
   .card-btn {
     width: 100%;
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
     text-align: left;
-    padding: 18px 20px;
+    padding: 12px 16px;
     background: white;
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius-lg);
+    border: none;
+    border-bottom: 1px solid var(--border-light);
+    border-radius: 0;
     position: relative;
     overflow: hidden;
-    transition: all 0.2s var(--ease);
-    box-shadow: var(--shadow-sm);
+    transition: all 0.15s var(--ease);
+    box-shadow: none;
     cursor: pointer;
   }
 
@@ -518,16 +565,15 @@
     content: '';
     position: absolute;
     left: 0; top: 0; bottom: 0;
-    width: 3px;
+    width: 2px;
     background: transparent;
-    transition: background 0.2s;
-    border-radius: 99px 0 0 99px;
+    transition: background 0.15s;
   }
 
   .card-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-hover);
-    border-color: var(--border);
+    transform: none;
+    background: var(--surface);
+    box-shadow: none;
   }
 
   .card-btn:hover::before { background: var(--accent); }
@@ -536,35 +582,46 @@
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 10px;
-    border-radius: 99px;
+    justify-content: center;
+    gap: 0;
+    padding: 4px 6px;
+    border-radius: 6px;
     font-size: 11.5px;
     font-weight: 600;
-    letter-spacing: 0.01em;
     width: fit-content;
+    flex-shrink: 0;
+    margin-left: 4px;
   }
 
-  .status-icon { font-size: 8px; }
+  .status-icon { font-size: 13px; }
 
-  .status-ready  { background: var(--ready-bg);  color: var(--ready);  }
+  .status-ready   { background: var(--ready-bg);   color: var(--ready);   }
   .status-started { background: var(--started-bg); color: var(--started); }
-  .status-review { background: var(--review-bg); color: var(--review); }
 
   /* Card content */
-  .card-body { flex: 1; }
+  .card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
 
   .row1 {
     display: flex;
-    justify-content: space-between;
+    gap: 8px;
     align-items: baseline;
-    margin-bottom: 3px;
   }
 
   .sender {
     font-size: 14px;
     font-weight: 500;
     color: var(--text-2);
+    white-space: nowrap;
+    flex-shrink: 0;
+    width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .sender.bold { color: var(--text); font-weight: 700; }
@@ -573,25 +630,25 @@
     font-size: 12px;
     color: var(--text-3);
     flex-shrink: 0;
-    margin-left: 12px;
+    margin-left: auto;
+    white-space: nowrap;
   }
 
   .subject {
-    font-size: 15px;
+    font-size: 14px;
     color: var(--text-2);
-    line-height: 1.4;
-    margin-bottom: 5px;
+    line-height: 1.3;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .subject.bold { color: var(--text); font-weight: 600; }
 
   .snippet {
-    font-size: 13px;
-    color: var(--text-3);
-    line-height: 1.55;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    display: none;
     overflow: hidden;
   }
 
@@ -635,9 +692,9 @@
   }
 
   .setup-banner-error {
-    background: var(--review-bg);
-    border-color: var(--review-border);
-    color: var(--review);
+    background: #FDF0ED;
+    border-color: #EDD0C8;
+    color: #9B4A3A;
   }
 
   .setup-retry {

@@ -28,16 +28,9 @@
   --ready-border: #B7C8B8;
 
   /* Started — secondary draft state / exploratory & conversational */
-  --started:      #9B7B3A;
-  --started-bg:   #F5EDDA;
+  --started:        #9B7B3A;
+  --started-bg:     #F5EDDA;
   --started-border: #D4B97A;
-
-  /* Review — tertiary draft state / thoughtful & cautionary */
-  --review:       #B8654A;
-  --review-bg:    #F5E8E2;
-  --review-border: #D4A090;
-
-
 
   /* Typography */
   --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;

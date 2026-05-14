@@ -246,10 +246,10 @@
 
   .error-msg {
     font-size: 13px;
-    color: var(--review);
+    color: #9B4A3A;
     text-align: center;
-    background: var(--review-bg);
-    border: 1px solid var(--review-border);
+    background: #FDF0ED;
+    border: 1px solid #EDD0C8;
     padding: 8px 14px;
     border-radius: var(--radius-sm);
     width: 100%;
