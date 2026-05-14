@@ -11,7 +11,7 @@ export const load = async ({ params, locals: { supabase } }) => {
 
   const { data: draft } = await supabase
     .from('drafts')
-    .select('id, body, missing_fields, generated_at, edited_at')
+    .select('id, body, missing_fields, context_used, generated_at, edited_at')
     .eq('email_id', params.id)
     .maybeSingle();
 

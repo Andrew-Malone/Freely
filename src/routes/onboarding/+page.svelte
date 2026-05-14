@@ -34,39 +34,72 @@
 
   $: canContinue = step === 1 ? form.companyName.trim().length > 1 : true;
 
+  let savingStep = ''; // shows progress message during final step
+
   async function next() {
-    if (step < TOTAL) {
-      step++;
-      return;
-    }
-    // Final step — save to DB
+    if (step < TOTAL) { step++; return; }
+
     saving = true;
     saveError = '';
+
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not signed in');
 
-      const { error } = await supabase
+      // 1. Save business context
+      savingStep = 'Saving your profile…';
+      const { error: ctxErr } = await supabase
         .from('business_context')
         .upsert({
-          user_id:        user.id,
-          company_name:   form.companyName,
-          description:    form.description,
-          tone:           form.tone,
-          faq:            form.faq,
-          hours_timezone: form.hours.timezone,
-          hours_days:     form.hours.days,
-          hours_start:    form.hours.start,
-          hours_end:      form.hours.end,
+          user_id:         user.id,
+          company_name:    form.companyName,
+          description:     form.description,
+          tone:            form.tone,
+          faq:             form.faq,
+          hours_timezone:  form.hours.timezone,
+          hours_days:      form.hours.days,
+          hours_start:     form.hours.start,
+          hours_end:       form.hours.end,
           onboarding_done: true,
-          updated_at:     new Date().toISOString(),
+          updated_at:      new Date().toISOString(),
         }, { onConflict: 'user_id' });
+      if (ctxErr) throw ctxErr;
 
-      if (error) throw error;
-      window.location.href = '/inbox';
+      // 2. Sync Gmail — fetch inbox + sent emails, score candidates
+      savingStep = 'Connecting to Gmail…';
+      const syncRes = await fetch('/api/gmail/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ first_sync: true }),
+      });
+      const syncData = await syncRes.json();
+
+      // 3. Compress identity — pass real style signals from sent emails
+      savingStep = 'Learning your voice…';
+      await fetch('/api/identity/compress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ style_signals: syncData.style_signals ?? null }),
+      });
+
+      // 4. Generate first draft — only if we have a strong candidate
+      if (syncData.best_email_id) {
+        savingStep = 'Preparing your first draft…';
+        await fetch('/api/drafts/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email_id: syncData.best_email_id }),
+        });
+        window.location.href = `/inbox/${syncData.best_email_id}?first=1`;
+      } else {
+        // No strong candidate — go to inbox with a friendly welcome state
+        window.location.href = '/inbox?welcome=1';
+      }
+
     } catch (err) {
       saveError = err.message || 'Something went wrong. Please try again.';
       saving = false;
+      savingStep = '';
     }
   }
 
@@ -245,9 +278,9 @@
         <button class="btn-next" on:click={next} disabled={!canContinue || saving}>
           {#if saving}
             <span class="spinner" aria-hidden="true" />
-            Saving…
+            {savingStep || 'One moment…'}
           {:else}
-            {step === TOTAL ? 'Start using Freely' : 'Continue'}
+            {step === TOTAL ? 'Finish setup' : 'Continue'}
           {/if}
         </button>
       </div>

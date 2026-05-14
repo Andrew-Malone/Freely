@@ -1,16 +1,19 @@
 <script>
   import { goto, invalidateAll } from '$app/navigation';
   import { enhance } from '$app/forms';
+  import { page } from '$app/stores';
 
   export let data;
+
+  $: isFirst = $page.url.searchParams.get('first') === '1';
 
   $: ({ email, draft } = data);
 
   const STATUS = {
-    pending:          { label: 'Pending',          color: 'muted' },
-    ready:            { label: 'Draft Ready',       color: 'sage'  },
-    missing_info:     { label: 'Missing Info',      color: 'amber' },
-    review_carefully: { label: 'Review Carefully',  color: 'terra' },
+    pending:          { label: 'Not yet drafted',   color: 'muted' },
+    ready:            { label: 'Draft ready',        color: 'sage'  },
+    missing_info:     { label: 'Needs more context', color: 'amber' },
+    review_carefully: { label: 'Review carefully',   color: 'terra' },
   };
 
   let draftText = '';
@@ -154,6 +157,17 @@
       <div class="draft-col">
         <div class="pane-label">Draft Reply</div>
 
+        <!-- First-draft celebration banner -->
+        {#if isFirst && email.draft_status === 'ready'}
+          <div class="first-banner">
+            <div class="first-banner-icon" aria-hidden="true">✦</div>
+            <div class="first-banner-text">
+              <strong>Your first draft is ready.</strong>
+              Freely learned your voice and prepared this reply. Read it over, edit if needed, then copy it into Gmail.
+            </div>
+          </div>
+        {/if}
+
         <!-- Status + generate -->
         <div class="status-row">
           <span class="status-pill status-{status.color}">{status.label}</span>
@@ -168,7 +182,7 @@
                   <path d="M12 2L2 7l10 5 10-5-10-5z"/>
                   <path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>
                 </svg>
-                {email.draft_status === 'missing_info' ? 'Regenerate draft' : 'Generate draft'}
+                {email.draft_status === 'missing_info' ? 'Try again' : 'Write draft'}
               {/if}
             </button>
           {/if}
@@ -212,6 +226,31 @@
               </div>
             {/if}
           </div>
+
+          <!-- Context indicators -->
+          {#if draft?.context_used}
+            {@const c = draft.context_used}
+            <div class="context-chips">
+              {#if c.faq}
+                <span class="chip">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Your FAQ
+                </span>
+              {/if}
+              {#if c.hours}
+                <span class="chip">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Business hours
+                </span>
+              {/if}
+              {#if c.rules}
+                <span class="chip">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  Your tone
+                </span>
+              {/if}
+            </div>
+          {/if}
 
           <div class="actions">
             <button class="btn-ghost" on:click={() => { editing = !editing; }}>
@@ -260,7 +299,7 @@
               <line x1="12" y1="8" x2="12" y2="12"/>
               <line x1="12" y1="16" x2="12.01" y2="16"/>
             </svg>
-            Freely never sends automatically. Copy the draft, paste into Gmail, and send when you're ready.
+            Freely never sends. Copy the draft and paste it into Gmail when you're ready.
           </div>
         {/if}
 
@@ -656,6 +695,63 @@
 
   .missing-cta { font-size: 12.5px; color: var(--text-3); }
   .missing-cta a { color: var(--sage); text-decoration: underline; text-underline-offset: 2px; }
+
+  /* Context chips */
+  .context-chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-2);
+  }
+
+  .chip svg { color: var(--sage); flex-shrink: 0; }
+
+  /* First-draft banner */
+  .first-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px 18px;
+    background: linear-gradient(135deg, var(--sage-bg) 0%, rgba(249, 246, 240, 0.6) 100%);
+    border: 1px solid var(--sage-border);
+    border-radius: var(--radius-lg);
+    animation: up 0.5s var(--ease) both;
+  }
+
+  .first-banner-icon {
+    color: var(--sage);
+    font-size: 18px;
+    flex-shrink: 0;
+    line-height: 1.4;
+    opacity: 0.85;
+  }
+
+  .first-banner-text {
+    font-size: 13.5px;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+
+  .first-banner-text strong {
+    display: block;
+    font-weight: 600;
+    color: var(--sage);
+    margin-bottom: 3px;
+    font-size: 14px;
+  }
 
   .skip-btn {
     font-size: 13px;

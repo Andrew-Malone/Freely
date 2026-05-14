@@ -1,13 +1,12 @@
 import { json, error } from '@sveltejs/kit';
-import { createServerClient } from '@supabase/ssr';
-import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from '$env/static/public';
+import { extractStyleSignals } from '$lib/style.js';
 
 const GMAIL_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const MIN_CANDIDATE_SCORE = 15;
 
-// Fetch a fresh access token from Supabase session (Google token is in provider_token)
 async function getGoogleToken(supabase) {
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.provider_token) throw error(401, 'No Google access token. Please re-authenticate.');
+  if (!session?.provider_token) throw error(401, 'No Google access token. Please sign in again.');
   return session.provider_token;
 }
 
@@ -15,37 +14,19 @@ async function gmailFetch(path, token, params = {}) {
   const url = new URL(`${GMAIL_BASE}${path}`);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) {
-    const text = await res.text();
-    throw error(res.status, `Gmail API error: ${text}`);
-  }
+  if (!res.ok) throw error(res.status, `Gmail API error: ${await res.text()}`);
   return res.json();
 }
 
-function decodeBody(payload) {
-  // Walk MIME parts to find text/plain
+function decode(payload, mime) {
   if (!payload) return '';
-  if (payload.mimeType === 'text/plain' && payload.body?.data) {
+  if (payload.mimeType === mime && payload.body?.data) {
     return Buffer.from(payload.body.data, 'base64url').toString('utf-8');
   }
   if (payload.parts) {
     for (const part of payload.parts) {
-      const text = decodeBody(part);
-      if (text) return text;
-    }
-  }
-  return '';
-}
-
-function decodeHtml(payload) {
-  if (!payload) return '';
-  if (payload.mimeType === 'text/html' && payload.body?.data) {
-    return Buffer.from(payload.body.data, 'base64url').toString('utf-8');
-  }
-  if (payload.parts) {
-    for (const part of payload.parts) {
-      const html = decodeHtml(part);
-      if (html) return html;
+      const result = decode(part, mime);
+      if (result) return result;
     }
   }
   return '';
@@ -56,41 +37,122 @@ function headerVal(headers, name) {
 }
 
 function parseFrom(fromHeader) {
-  // "Emma Chen <emma@example.com>" or "emma@example.com"
-  const match = fromHeader.match(/^(.*?)\s*<(.+?)>$/);
-  if (match) return { name: match[1].trim().replace(/^"|"$/g, ''), email: match[2].trim() };
-  return { name: '', email: fromHeader.trim() };
+  const m = fromHeader.match(/^(.*?)\s*<(.+?)>$/);
+  return m
+    ? { name: m[1].trim().replace(/^"|"$/g, ''), email: m[2].trim() }
+    : { name: '', email: fromHeader.trim() };
+}
+
+function hasAttachment(payload) {
+  if (!payload) return false;
+  if (payload.filename && payload.filename.length > 0) return true;
+  return payload.parts?.some(hasAttachment) ?? false;
+}
+
+function isThreadBody(body) {
+  return /on .{10,40} wrote:|from:.{5,60}@|-----original message/i.test(body);
+}
+
+// Score emails for "good first draft candidate" quality
+function scoreEmail(email) {
+  const subject = (email.subject ?? '').toLowerCase();
+  const body    = (email.body_text ?? '').toLowerCase();
+  const from    = (email.from_email ?? '').toLowerCase();
+
+  // Hard disqualifiers
+  const spamSenders = ['noreply', 'no-reply', 'donotreply', 'mailer-daemon',
+                        'postmaster', 'newsletter', 'notifications@', 'updates@',
+                        'alerts@', 'support@shopify', 'hello@shopify'];
+  if (spamSenders.some(s => from.includes(s))) return -999;
+  if (/unsubscribe|newsletter|automated reply|do not reply|out of office|auto-reply/i.test(subject)) return -999;
+  if (email.has_attachment) return -999;
+  if (isThreadBody(email.body_text ?? '')) return -30;
+
+  let score = 0;
+
+  // Body length sweet spot
+  const len = (email.body_text ?? '').length;
+  if (len > 60  && len < 500)  score += 30;
+  if (len > 500 && len < 1200) score += 10;
+  if (len > 3000)              score -= 20;
+  if (len < 20)                score -= 15;
+
+  // Questions = high intent
+  const questions = (body.match(/\?/g) ?? []).length;
+  score += Math.min(questions * 8, 24);
+
+  // Customer-service signal words
+  if (/order|return|refund|shipping|question|inquiry|purchase|help|issue|problem|delivery|exchange|tracking|status|cancel/i.test(subject)) score += 20;
+  if (/order|return|refund|shipping|question|inquiry|purchase|help|issue|problem|delivery|exchange|tracking|status|cancel/i.test(body))    score += 8;
+
+  // Recency
+  if (email.received_at) {
+    const ageHours = (Date.now() - new Date(email.received_at)) / 3_600_000;
+    if (ageHours < 24) score += 15;
+    if (ageHours < 72) score += 5;
+  }
+
+  // Unread
+  if (!email.is_read) score += 10;
+
+  return score;
 }
 
 export const POST = async ({ request, locals }) => {
   const user = await locals.getUser();
   if (!user) throw error(401, 'Unauthorized');
 
+  const body = await request.json().catch(() => ({}));
+  const isFirstSync = body.first_sync === true;
+
   const token = await getGoogleToken(locals.supabase);
 
-  // List inbox messages (exclude promotions/social/updates)
+  // ── 1. Fetch inbox messages ───────────────────────────
   const listData = await gmailFetch('/messages', token, {
     q: 'in:inbox -category:promotions -category:social -category:updates',
     maxResults: '50',
   });
 
   const messageRefs = listData.messages ?? [];
-  if (messageRefs.length === 0) {
-    return json({ synced: 0, message: 'Inbox is empty.' });
+
+  let styleSignals = null;
+
+  // ── 2. On first sync: also fetch sent emails for style ─
+  if (isFirstSync) {
+    try {
+      const sentList = await gmailFetch('/messages', token, {
+        q: 'in:sent',
+        maxResults: '15',
+      });
+      const sentRefs = sentList.messages ?? [];
+      if (sentRefs.length >= 2) {
+        const sentMessages = await Promise.all(
+          sentRefs.map(ref => gmailFetch(`/messages/${ref.id}`, token, { format: 'full' }))
+        );
+        const sentBodies = sentMessages
+          .map(msg => decode(msg.payload, 'text/plain'))
+          .filter(Boolean);
+        styleSignals = extractStyleSignals(sentBodies);
+      }
+    } catch {
+      // Style extraction is best-effort — don't fail the sync
+    }
   }
 
-  // Fetch full messages in parallel (batches of 10 to avoid rate limits)
-  const batchSize = 10;
+  if (messageRefs.length === 0) {
+    return json({ synced: 0, total: 0, best_email_id: null, fallback_reason: 'empty_inbox', style_signals: styleSignals });
+  }
+
+  // ── 3. Fetch full inbox messages in batches ───────────
   const allMessages = [];
-  for (let i = 0; i < messageRefs.length; i += batchSize) {
-    const batch = messageRefs.slice(i, i + batchSize);
+  for (let i = 0; i < messageRefs.length; i += 10) {
+    const batch = messageRefs.slice(i, i + 10);
     const fetched = await Promise.all(
       batch.map(ref => gmailFetch(`/messages/${ref.id}`, token, { format: 'full' }))
     );
     allMessages.push(...fetched);
   }
 
-  // Map to our schema
   const rows = allMessages.map(msg => {
     const headers = msg.payload?.headers ?? [];
     const { name, email } = parseFrom(headerVal(headers, 'From'));
@@ -102,8 +164,8 @@ export const POST = async ({ request, locals }) => {
       from_name:        name,
       from_email:       email,
       snippet:          msg.snippet ?? '',
-      body_text:        decodeBody(msg.payload),
-      body_html:        decodeHtml(msg.payload),
+      body_text:        decode(msg.payload, 'text/plain'),
+      body_html:        decode(msg.payload, 'text/html'),
       received_at:      new Date(parseInt(msg.internalDate)).toISOString(),
       category:         'inbox',
       draft_status:     'pending',
@@ -111,7 +173,6 @@ export const POST = async ({ request, locals }) => {
     };
   });
 
-  // Upsert — skip messages we already have
   const { data: inserted, error: dbErr } = await locals.supabase
     .from('emails')
     .upsert(rows, { onConflict: 'user_id,gmail_message_id', ignoreDuplicates: true })
@@ -119,15 +180,48 @@ export const POST = async ({ request, locals }) => {
 
   if (dbErr) throw error(500, dbErr.message);
 
-  const newCount = inserted?.length ?? 0;
-
-  // Log the sync
   await locals.supabase.from('sync_log').insert({
     user_id:     user.id,
-    event:       'manual_sync',
+    event:       isFirstSync ? 'initial_sync' : 'manual_sync',
     emails_seen: messageRefs.length,
-    emails_new:  newCount,
+    emails_new:  inserted?.length ?? 0,
   });
 
-  return json({ synced: newCount, total: messageRefs.length });
+  // ── 4. Score candidates for first draft ───────────────
+  let bestEmailId   = null;
+  let fallbackReason = null;
+
+  if (isFirstSync) {
+    const { data: candidates } = await locals.supabase
+      .from('emails')
+      .select('id, subject, from_email, body_text, is_read, received_at')
+      .eq('user_id', user.id)
+      .eq('category', 'inbox')
+      .eq('draft_status', 'pending')
+      .order('received_at', { ascending: false })
+      .limit(50);
+
+    if (candidates?.length) {
+      const scored = candidates
+        .map(e => ({ ...e, score: scoreEmail(e) }))
+        .sort((a, b) => b.score - a.score);
+
+      const best = scored[0];
+      if (best.score >= MIN_CANDIDATE_SCORE) {
+        bestEmailId = best.id;
+      } else {
+        fallbackReason = 'no_strong_candidate';
+      }
+    } else {
+      fallbackReason = 'no_candidates';
+    }
+  }
+
+  return json({
+    synced:         inserted?.length ?? 0,
+    total:          messageRefs.length,
+    best_email_id:  bestEmailId,
+    fallback_reason: fallbackReason,
+    style_signals:  styleSignals,
+  });
 };
