@@ -1,0 +1,91 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  /* Palette — warm parchment */
+  --bg:           #F9F6F0;
+  --bg-warm:      #F2EDE3;
+  --surface:      #EDE8DE;
+  --surface-2:    #E4DED3;
+  --border:       #DDD8CE;
+  --border-light: #E8E3D8;
+
+  /* Text */
+  --text:   #28251F;
+  --text-2: #6E6A63;
+  --text-3: #ACA89F;
+
+  /* Sage — primary action / trust */
+  --sage:        #5C7A6E;
+  --sage-hover:  #4A6A5E;
+  --sage-bg:     #EAF0EE;
+  --sage-border: #BDD1CB;
+
+  /* Amber — missing info */
+  --amber:        #9B7B3A;
+  --amber-bg:     #F5EDDA;
+  --amber-border: #D4B97A;
+
+  /* Terracotta — review carefully */
+  --terra:        #B8654A;
+  --terra-bg:     #F5E8E2;
+  --terra-border: #D4A090;
+
+  /* Typography */
+  --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-body:    'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius:    10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* Shadows */
+  --shadow-sm:    0 1px 2px rgba(40, 37, 31, 0.05);
+  --shadow:       0 1px 4px rgba(40, 37, 31, 0.06), 0 4px 16px rgba(40, 37, 31, 0.05);
+  --shadow-lg:    0 8px 32px rgba(40, 37, 31, 0.10), 0 2px 8px rgba(40, 37, 31, 0.06);
+  --shadow-hover: 0 2px 8px rgba(40, 37, 31, 0.09), 0 8px 24px rgba(40, 37, 31, 0.08);
+
+  /* Easing */
+  --ease:        cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border); }
+
+::selection { background: var(--sage-bg); color: var(--sage); }
+
+a { color: inherit; text-decoration: none; }
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+}

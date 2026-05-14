@@ -1,0 +1,545 @@
+<script>
+  import { goto, invalidateAll } from '$app/navigation';
+
+  export let data;
+
+  let tab = 'inbox';
+  let syncing = false;
+  let syncMsg = '';
+
+  const STATUS = {
+    ready:             { label: 'Draft Ready',     color: 'sage',  icon: '●' },
+    missing_info:      { label: 'Missing Info',    color: 'amber', icon: '◐' },
+    review_carefully:  { label: 'Review Carefully',color: 'terra', icon: '▲' },
+  };
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const now = new Date();
+    const diffDays = Math.floor((now - d) / 86400000);
+    if (diffDays === 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7)  return d.toLocaleDateString([], { weekday: 'short' });
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  $: allEmails   = data.emails ?? [];
+  $: inboxEmails = allEmails.filter(e => e.category === 'inbox');
+  $: skipped     = allEmails.filter(e => e.category === 'skipped');
+  $: displayed   = tab === 'inbox' ? inboxEmails : skipped;
+  $: unread      = inboxEmails.filter(e => !e.is_read).length;
+
+  async function sync() {
+    syncing = true;
+    syncMsg = '';
+    try {
+      const res = await fetch('/api/gmail/sync', { method: 'POST' });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.message ?? 'Sync failed');
+      syncMsg = body.synced > 0 ? `${body.synced} new email${body.synced !== 1 ? 's' : ''} synced.` : 'Already up to date.';
+      await invalidateAll();
+    } catch (e) {
+      syncMsg = e.message;
+    } finally {
+      syncing = false;
+      setTimeout(() => { syncMsg = ''; }, 3000);
+    }
+  }
+
+  function greet() {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning.';
+    if (h < 17) return 'Good afternoon.';
+    return 'Good evening.';
+  }
+</script>
+
+<svelte:head>
+  <title>Inbox — Freely</title>
+</svelte:head>
+
+<div class="shell">
+
+  <!-- ─── Header ─────────────────────────────────────────── -->
+  <header class="header">
+    <span class="wordmark">freely.</span>
+
+    <div class="header-right">
+      <a
+        href="https://mail.google.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="gmail-link"
+        title="Open Gmail Inbox"
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          <polyline points="15 3 21 3 21 9"/>
+          <line x1="10" y1="14" x2="21" y2="3"/>
+        </svg>
+        Open Gmail
+      </a>
+
+      <form method="POST" action="/auth/signout">
+        <button type="submit" class="avatar" aria-label="Sign out">
+          <span aria-hidden="true">A</span>
+        </button>
+      </form>
+    </div>
+  </header>
+
+  <!-- ─── Main ───────────────────────────────────────────── -->
+  <main class="main">
+    <div class="content">
+
+      <!-- Greeting -->
+      <section class="greeting" style="animation-delay: 0ms">
+        <div class="greeting-row">
+          <div>
+            <h1>{greet()}</h1>
+            {#if tab === 'inbox'}
+              <p>
+                {#if unread > 0}
+                  {unread} email{unread !== 1 ? 's' : ''} need your attention.
+                {:else if inboxEmails.length === 0}
+                  Sync your inbox to get started.
+                {:else}
+                  You're all caught up.
+                {/if}
+              </p>
+            {:else}
+              <p>{skipped.length} email{skipped.length !== 1 ? 's' : ''} skipped.</p>
+            {/if}
+          </div>
+          <div class="sync-area">
+            {#if syncMsg}
+              <span class="sync-msg">{syncMsg}</span>
+            {/if}
+            <button class="sync-btn" on:click={sync} disabled={syncing}>
+              {#if syncing}
+                <span class="spinner" aria-hidden="true" />
+                Syncing…
+              {:else}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3"/>
+                </svg>
+                Sync inbox
+              {/if}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabs -->
+      <nav class="tabs" style="animation-delay: 40ms">
+        <button class="tab" class:active={tab === 'inbox'} on:click={() => (tab = 'inbox')}>
+          Inbox
+          <span class="badge" class:sage={tab === 'inbox'}>{inboxEmails.length}</span>
+        </button>
+        <button class="tab" class:active={tab === 'skipped'} on:click={() => (tab = 'skipped')}>
+          Skipped
+          <span class="badge" class:muted={true}>{skipped.length}</span>
+        </button>
+      </nav>
+
+      <!-- List -->
+      <ul class="list" role="list">
+        {#each displayed as email, i (email.id)}
+          {@const s = STATUS[email.draft_status]}
+          <li
+            class="card"
+            style="animation-delay: {60 + i * 35}ms"
+          >
+            <button class="card-btn" on:click={() => goto(`/inbox/${email.id}`)}>
+
+              {#if s}
+                <div class="status status-{s.color}">
+                  <span class="status-icon" aria-hidden="true">{s.icon}</span>
+                  {s.label}
+                </div>
+              {/if}
+
+              <div class="card-body">
+                <div class="row1">
+                  <span class="sender" class:bold={!email.is_read}>{email.from_name || email.from_email}</span>
+                  <span class="date">{formatDate(email.received_at)}</span>
+                </div>
+                <div class="subject" class:bold={!email.is_read}>{email.subject}</div>
+                <div class="snippet">{email.snippet}</div>
+              </div>
+
+              <div class="chevron" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </div>
+
+            </button>
+          </li>
+        {/each}
+
+        {#if displayed.length === 0}
+          <li class="empty">
+            {#if tab === 'inbox'}
+              No emails yet — hit "Sync inbox" to pull from Gmail.
+            {:else}
+              Nothing skipped.
+            {/if}
+          </li>
+        {/if}
+      </ul>
+
+    </div>
+  </main>
+</div>
+
+<style>
+  .shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+
+  /* ── Header ── */
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    height: 58px;
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(249, 246, 240, 0.90);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .wordmark {
+    font-family: var(--font-display);
+    font-size: 22px;
+    letter-spacing: -0.3px;
+    color: var(--text);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .gmail-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    background: white;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-2);
+    transition: all 0.2s var(--ease);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .gmail-link:hover {
+    color: var(--sage);
+    border-color: var(--sage-border);
+    background: var(--sage-bg);
+    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+  }
+
+  .avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s;
+  }
+
+  .avatar:hover { background: var(--surface-2); }
+
+  /* ── Main ── */
+  .main {
+    flex: 1;
+    padding: 44px 32px 64px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .content {
+    width: 100%;
+    max-width: 660px;
+  }
+
+  /* Greeting */
+  .greeting {
+    margin-bottom: 28px;
+    animation: up 0.5s var(--ease) both;
+  }
+
+  .greeting-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .sync-area {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .sync-msg {
+    font-size: 12.5px;
+    color: var(--sage);
+  }
+
+  .sync-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    background: white;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-2);
+    transition: all 0.2s var(--ease);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .sync-btn:hover:not(:disabled) {
+    color: var(--sage);
+    border-color: var(--sage-border);
+    background: var(--sage-bg);
+  }
+
+  .sync-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .spinner {
+    width: 13px;
+    height: 13px;
+    border: 2px solid var(--border);
+    border-top-color: var(--sage);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @keyframes up {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: 34px;
+    font-weight: 400;
+    color: var(--text);
+    letter-spacing: -0.5px;
+    line-height: 1.15;
+  }
+
+  .greeting p {
+    font-size: 15px;
+    color: var(--text-2);
+    margin-top: 4px;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid var(--border-light);
+    margin-bottom: 18px;
+    animation: up 0.5s var(--ease) both;
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px 11px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-2);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: all 0.2s var(--ease);
+    border-radius: 6px 6px 0 0;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--text);
+    border-bottom-color: var(--sage);
+  }
+
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 99px;
+    background: var(--surface);
+    color: var(--text-3);
+    transition: all 0.2s;
+  }
+
+  .badge.sage {
+    background: var(--sage-bg);
+    color: var(--sage);
+  }
+
+  /* Email list */
+  .list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .card {
+    animation: up 0.4s var(--ease) both;
+  }
+
+  .card-btn {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+    padding: 18px 20px;
+    background: white;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    position: relative;
+    overflow: hidden;
+    transition: all 0.2s var(--ease);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+  }
+
+  /* Left accent bar */
+  .card-btn::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: transparent;
+    transition: background 0.2s;
+    border-radius: 99px 0 0 99px;
+  }
+
+  .card-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-hover);
+    border-color: var(--border);
+  }
+
+  .card-btn:hover::before { background: var(--sage); }
+
+  /* Status pill */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    width: fit-content;
+  }
+
+  .status-icon { font-size: 8px; }
+
+  .status-sage  { background: var(--sage-bg);  color: var(--sage);  }
+  .status-amber { background: var(--amber-bg); color: var(--amber); }
+  .status-terra { background: var(--terra-bg); color: var(--terra); }
+
+  /* Card content */
+  .card-body { flex: 1; }
+
+  .row1 {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 3px;
+  }
+
+  .sender {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-2);
+  }
+
+  .sender.bold { color: var(--text); font-weight: 700; }
+
+  .date {
+    font-size: 12px;
+    color: var(--text-3);
+    flex-shrink: 0;
+    margin-left: 12px;
+  }
+
+  .subject {
+    font-size: 15px;
+    color: var(--text-2);
+    line-height: 1.4;
+    margin-bottom: 5px;
+  }
+
+  .subject.bold { color: var(--text); font-weight: 600; }
+
+  .snippet {
+    font-size: 13px;
+    color: var(--text-3);
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Chevron */
+  .chevron {
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-3);
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+
+  .card-btn:hover .chevron {
+    opacity: 1;
+    transform: translateY(-50%) translateX(2px);
+  }
+
+  .empty {
+    text-align: center;
+    padding: 60px 0;
+    color: var(--text-3);
+    font-size: 14px;
+  }
+</style>
