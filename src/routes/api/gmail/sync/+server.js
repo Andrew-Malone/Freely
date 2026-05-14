@@ -53,19 +53,34 @@ function isThreadBody(body) {
   return /on .{10,40} wrote:|from:.{5,60}@|-----original message/i.test(body);
 }
 
-// Score emails for "good first draft candidate" quality
+// Determine whether an email is clearly automated/non-human and should be skipped.
+// Keep this list narrow — inbox is for human conversations, even difficult ones.
+function isAutoSkip(email) {
+  const from    = (email.from_email ?? '').toLowerCase();
+  const subject = (email.subject ?? '').toLowerCase();
+
+  const automatedSenders = [
+    'noreply@', 'no-reply@', 'donotreply@', 'mailer-daemon@', 'postmaster@',
+    'bounce@', 'notifications@', 'updates@', 'alerts@', 'newsletter@',
+    'marketing@', 'promo@', 'offers@', 'deals@', 'news@',
+  ];
+  if (automatedSenders.some(s => from.includes(s))) return true;
+
+  if (/\bunsubscribe\b|\bnewsletter\b|automated reply|do not reply|out of office|auto-reply|auto reply/i.test(subject)) return true;
+
+  // Receipts and order confirmations — clearly no reply needed
+  if (/your order|order confirmed|order receipt|payment received|payment confirmation|your receipt|invoice #[0-9]/i.test(subject)) return true;
+
+  return false;
+}
+
+// Score emails for "good first draft candidate" quality (used for onboarding best-pick only)
 function scoreEmail(email) {
   const subject = (email.subject ?? '').toLowerCase();
   const body    = (email.body_text ?? '').toLowerCase();
   const from    = (email.from_email ?? '').toLowerCase();
 
-  // Hard disqualifiers
-  const spamSenders = ['noreply', 'no-reply', 'donotreply', 'mailer-daemon',
-                        'postmaster', 'newsletter', 'notifications@', 'updates@',
-                        'alerts@', 'support@shopify', 'hello@shopify'];
-  if (spamSenders.some(s => from.includes(s))) return -999;
-  if (/unsubscribe|newsletter|automated reply|do not reply|out of office|auto-reply/i.test(subject)) return -999;
-  if (email.has_attachment) return -999;
+  if (isAutoSkip(email)) return -999;
   if (isThreadBody(email.body_text ?? '')) return -30;
 
   let score = 0;
@@ -154,9 +169,10 @@ export const POST = async ({ request, locals }) => {
   }
 
   const rows = allMessages.map(msg => {
-    const headers = msg.payload?.headers ?? [];
+    const headers        = msg.payload?.headers ?? [];
     const { name, email } = parseFrom(headerVal(headers, 'From'));
-    return {
+    const attachment     = hasAttachment(msg.payload);
+    const row = {
       user_id:          user.id,
       gmail_message_id: msg.id,
       gmail_thread_id:  msg.threadId,
@@ -167,10 +183,14 @@ export const POST = async ({ request, locals }) => {
       body_text:        decode(msg.payload, 'text/plain'),
       body_html:        decode(msg.payload, 'text/html'),
       received_at:      new Date(parseInt(msg.internalDate)).toISOString(),
-      category:         'inbox',
-      draft_status:     'pending',
+      has_attachment:   attachment,
       is_read:          !msg.labelIds?.includes('UNREAD'),
     };
+    // Auto-categorize: only clearly automated/non-human emails go to skipped
+    const skip = isAutoSkip(row);
+    row.category     = skip ? 'skipped' : 'inbox';
+    row.draft_status = skip ? 'skipped'  : 'pending';
+    return row;
   });
 
   const { data: inserted, error: dbErr } = await locals.supabase

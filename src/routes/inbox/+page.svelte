@@ -54,9 +54,9 @@
   });
 
   const STATUS = {
-    ready:             { label: 'Draft ready',        color: 'sage',  icon: '●' },
-    missing_info:      { label: 'Needs more context', color: 'amber', icon: '◐' },
-    review_carefully:  { label: 'Review carefully',   color: 'terra', icon: '▲' },
+    ready:             { label: 'Draft ready',   color: 'sage',  icon: '●' },
+    draft_started:     { label: 'Draft started', color: 'amber', icon: '◐' },
+    review_carefully:  { label: 'Review first',  color: 'terra', icon: '▲' },
   };
 
   function formatDate(iso) {
@@ -213,7 +213,7 @@
           <span class="badge" class:sage={tab === 'inbox'}>{inboxEmails.length}</span>
         </button>
         <button class="tab" class:active={tab === 'skipped'} on:click={() => (tab = 'skipped')}>
-          Skipped
+          Filtered out
           <span class="badge" class:muted={true}>{skipped.length}</span>
         </button>
       </nav>
@@ -259,7 +259,7 @@
             {#if tab === 'inbox'}
               No emails yet — hit "Sync inbox" to pull from Gmail.
             {:else}
-              Nothing skipped.
+              Nothing filtered out.
             {/if}
           </li>
         {/if}

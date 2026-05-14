@@ -1,30 +1,54 @@
 <script>
-  import { goto, invalidateAll } from '$app/navigation';
-  import { enhance } from '$app/forms';
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
+  import { createSupabaseBrowserClient } from '$lib/supabase';
 
-  export let data;
+  export let data; // kept for form action results
 
+  const supabase = createSupabaseBrowserClient();
+
+  $: emailId = $page.params.id;
   $: isFirst = $page.url.searchParams.get('first') === '1';
 
-  $: ({ email, draft } = data);
-
   const STATUS = {
-    pending:          { label: 'Not yet drafted',   color: 'muted' },
-    ready:            { label: 'Draft ready',        color: 'sage'  },
-    missing_info:     { label: 'Needs more context', color: 'amber' },
-    review_carefully: { label: 'Review carefully',   color: 'terra' },
+    pending:      { label: 'Not yet drafted', color: 'muted' },
+    ready:        { label: 'Draft ready',     color: 'sage'  },
+    draft_started:{ label: 'Draft started',   color: 'amber' },
+    review_first: { label: 'Review first',    color: 'terra' },
   };
 
-  let draftText = '';
-  let editing = false;
-  let copied = false;
+  let email        = null;
+  let draft        = null;
+  let loading      = true;
+  let draftText    = '';
+  let copied       = false;
   let copiedTimeout;
-  let generating = false;
+  let generating   = false;
   let generateError = '';
 
+  $: status    = STATUS[email?.draft_status] ?? STATUS.pending;
   $: draftText = draft?.body ?? '';
-  $: status = STATUS[email?.draft_status] ?? STATUS.pending;
+
+  async function fetchData() {
+    const [{ data: e }, { data: d }] = await Promise.all([
+      supabase
+        .from('emails')
+        .select('id, subject, from_name, from_email, body_text, received_at, draft_status, gmail_thread_id, has_attachment')
+        .eq('id', emailId)
+        .single(),
+      supabase
+        .from('drafts')
+        .select('id, body, context_used, generated_at, edited_at')
+        .eq('email_id', emailId)
+        .maybeSingle(),
+    ]);
+    email   = e ?? null;
+    draft   = d ?? null;
+    loading = false;
+  }
+
+  onMount(fetchData);
 
   function formatDate(iso) {
     if (!iso) return '';
@@ -57,16 +81,33 @@
       const res = await fetch('/api/drafts/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email_id: email.id }),
+        body: JSON.stringify({ email_id: emailId }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message ?? 'Generation failed');
-      await invalidateAll();
+      await fetchData();
     } catch (e) {
       generateError = e.message;
     } finally {
       generating = false;
     }
+  }
+
+  let textareaEl;
+  $: if (textareaEl && draftText) {
+    textareaEl.style.height = 'auto';
+    textareaEl.style.height = textareaEl.scrollHeight + 'px';
+  }
+
+  function autosize(node) {
+    textareaEl = node;
+    function resize() {
+      node.style.height = 'auto';
+      node.style.height = node.scrollHeight + 'px';
+    }
+    resize();
+    node.addEventListener('input', resize);
+    return { destroy() { node.removeEventListener('input', resize); } };
   }
 </script>
 
@@ -115,23 +156,53 @@
         <div class="pane-label">Original Email</div>
         <article class="email-card">
           <header class="email-head">
-            <h1>{email.subject}</h1>
-            <div class="meta">
-              <div class="avatar-row">
-                <div class="sender-avatar" aria-hidden="true">{(email.from_name || email.from_email || '?')[0].toUpperCase()}</div>
-                <div class="sender-detail">
-                  <span class="sender-name">{email.from_name || email.from_email}</span>
-                  {#if email.from_name}
-                    <span class="sender-addr">{email.from_email}</span>
-                  {/if}
+            {#if loading}
+              <div class="skel skel-subject" />
+              <div class="meta">
+                <div class="avatar-row">
+                  <div class="skel skel-avatar" />
+                  <div class="skel-sender">
+                    <div class="skel skel-line-md" />
+                    <div class="skel skel-line-sm" />
+                  </div>
                 </div>
+                <div class="skel skel-line-sm" style="width:60px" />
               </div>
-              <span class="email-date">{formatDate(email.received_at)}</span>
-            </div>
+            {:else}
+              <h1>{email.subject}</h1>
+              <div class="meta">
+                <div class="avatar-row">
+                  <div class="sender-avatar" aria-hidden="true">{(email.from_name || email.from_email || '?')[0].toUpperCase()}</div>
+                  <div class="sender-detail">
+                    <span class="sender-name">{email.from_name || email.from_email}</span>
+                    {#if email.from_name}
+                      <span class="sender-addr">{email.from_email}</span>
+                    {/if}
+                  </div>
+                </div>
+                <span class="email-date">{formatDate(email.received_at)}</span>
+              </div>
+              {#if email.has_attachment}
+                <div class="attachment-note">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                  Attachment not reviewed
+                </div>
+              {/if}
+            {/if}
           </header>
 
           <div class="email-body">
-            {#if email.body_text}
+            {#if loading}
+              <div class="skel-body-lines">
+                <div class="skel skel-line" style="width:92%" />
+                <div class="skel skel-line" style="width:85%" />
+                <div class="skel skel-line" style="width:88%" />
+                <div class="skel skel-line" style="width:60%" />
+                <div class="skel skel-line" style="width:78%;margin-top:14px" />
+                <div class="skel skel-line" style="width:82%" />
+                <div class="skel skel-line" style="width:45%" />
+              </div>
+            {:else if email.body_text}
               {#each email.body_text.split('\n') as line}
                 {#if line.trim() === ''}<br />{:else}<p>{line}</p>{/if}
               {/each}
@@ -141,7 +212,7 @@
           </div>
 
           <footer class="email-foot">
-            <button class="foot-link" on:click={openInGmail}>
+            <button class="foot-link" on:click={openInGmail} disabled={loading}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <polyline points="15 3 21 3 21 9"/>
@@ -157,156 +228,150 @@
       <div class="draft-col">
         <div class="pane-label">Draft Reply</div>
 
-        <!-- First-draft celebration banner -->
-        {#if isFirst && email.draft_status === 'ready'}
-          <div class="first-banner">
-            <div class="first-banner-icon" aria-hidden="true">✦</div>
-            <div class="first-banner-text">
-              <strong>Your first draft is ready.</strong>
-              Freely learned your voice and prepared this reply. Read it over, edit if needed, then copy it into Gmail.
+        {#if loading}
+          <!-- Draft skeleton -->
+          <div class="skel-draft-panel">
+            <div class="skel skel-pill" />
+            <div class="draft-box skel-draft-box">
+              <div class="skel-body-lines" style="padding: 22px 24px">
+                <div class="skel skel-line" style="width:88%" />
+                <div class="skel skel-line" style="width:75%" />
+                <div class="skel skel-line" style="width:82%" />
+                <div class="skel skel-line" style="width:50%" />
+                <div class="skel skel-line" style="width:70%;margin-top:14px" />
+                <div class="skel skel-line" style="width:65%" />
+              </div>
             </div>
           </div>
-        {/if}
-
-        <!-- Status + generate -->
-        <div class="status-row">
-          <span class="status-pill status-{status.color}">{status.label}</span>
-
-          {#if email.draft_status === 'pending' || email.draft_status === 'missing_info'}
-            <button class="btn-generate" on:click={generate} disabled={generating}>
-              {#if generating}
-                <span class="spinner" aria-hidden="true" />
-                Generating…
-              {:else}
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 2L2 7l10 5 10-5-10-5z"/>
-                  <path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>
-                </svg>
-                {email.draft_status === 'missing_info' ? 'Try again' : 'Write draft'}
-              {/if}
-            </button>
-          {/if}
-        </div>
-
-        {#if generateError}
-          <div class="gen-error">{generateError}</div>
-        {/if}
-
-        <!-- Missing info -->
-        {#if email.draft_status === 'missing_info' && draft?.missing_fields?.length}
-          <div class="missing-card">
-            <p class="missing-heading">To draft a reply, Freely needs:</p>
-            <ul class="missing-list">
-              {#each draft.missing_fields as item}
-                <li>{item}</li>
-              {/each}
-            </ul>
-            <p class="missing-cta">
-              Add this to your business context in <a href="/settings">Settings</a>, then regenerate.
-            </p>
-          </div>
-        {/if}
-
-        <!-- Draft editor -->
-        {#if email.draft_status === 'ready' && draftText}
-          <div class="draft-box" class:focus={editing}>
-            {#if editing}
-              <textarea
-                class="draft-textarea"
-                bind:value={draftText}
-                rows="16"
-                spellcheck="true"
-                aria-label="Edit draft reply"
-              />
-            {:else}
-              <div class="draft-preview" aria-label="Draft preview">
-                {#each draftText.split('\n') as line}
-                  {#if line.trim() === ''}<br />{:else}<p>{line}</p>{/if}
-                {/each}
+        {:else}
+          <!-- First-draft celebration banner -->
+          {#if isFirst && email.draft_status === 'ready'}
+            <div class="first-banner">
+              <div class="first-banner-icon" aria-hidden="true">✦</div>
+              <div class="first-banner-text">
+                <strong>Your first draft is ready.</strong>
+                Freely learned your voice and prepared this reply. Read it over, edit if needed, then copy it into Gmail.
               </div>
+            </div>
+          {/if}
+
+          <!-- Status + generate -->
+          <div class="status-row">
+            <span class="status-pill status-{status.color}">{status.label}</span>
+
+            {#if email.draft_status === 'pending'}
+              <button class="btn-generate" on:click={generate} disabled={generating}>
+                {#if generating}
+                  <span class="spinner" aria-hidden="true" />
+                  Preparing draft…
+                {:else}
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                    <path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>
+                  </svg>
+                  Prepare draft
+                {/if}
+              </button>
             {/if}
           </div>
 
-          <!-- Context indicators -->
-          {#if draft?.context_used}
-            {@const c = draft.context_used}
-            <div class="context-chips">
-              {#if c.faq}
-                <span class="chip">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                  Your FAQ
-                </span>
-              {/if}
-              {#if c.hours}
-                <span class="chip">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                  Business hours
-                </span>
-              {/if}
-              {#if c.rules}
-                <span class="chip">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                  Your tone
-                </span>
-              {/if}
+          {#if generateError}
+            <div class="gen-error">{generateError}</div>
+          {/if}
+
+          <!-- Review first — reason note -->
+          {#if email.draft_status === 'review_first' && draft?.context_used?.review_reason}
+            <div class="review-reason">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              {draft.context_used.review_reason}
             </div>
           {/if}
 
-          <div class="actions">
-            <button class="btn-ghost" on:click={() => { editing = !editing; }}>
-              {#if editing}
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-                Done
-              {:else}
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                </svg>
-                Edit
-              {/if}
-            </button>
+          <!-- Draft reply box -->
+          {#if (email.draft_status === 'ready' || email.draft_status === 'draft_started' || email.draft_status === 'review_first') && draftText}
+            <div class="draft-box">
+              <textarea
+                class="draft-textarea"
+                bind:value={draftText}
+                spellcheck="true"
+                aria-label="Draft reply"
+                use:autosize
+              />
+            </div>
 
-            <button class="btn-primary" class:success={copied} on:click={copyDraft}>
-              {#if copied}
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-                Copied!
-              {:else}
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                </svg>
-                Copy Draft
-              {/if}
-            </button>
+            <!-- Draft started note -->
+            {#if email.draft_status === 'draft_started'}
+              <div class="draft-started-note">
+                This draft includes a follow-up question. Review and edit as needed before sending.
+              </div>
+            {:else if email.draft_status === 'review_first'}
+              <div class="draft-started-note draft-started-terra">
+                Freely prepared a safe starting point. Edit carefully before sending.
+              </div>
+            {/if}
 
-            <button class="btn-ghost" on:click={openInGmail}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                <polyline points="15 3 21 3 21 9"/>
-                <line x1="10" y1="14" x2="21" y2="3"/>
+            <!-- Context indicators -->
+            {#if draft?.context_used}
+              {@const c = draft.context_used}
+              <div class="context-chips">
+                {#if c.faq}
+                  <span class="chip">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    Your FAQ
+                  </span>
+                {/if}
+                {#if c.hours}
+                  <span class="chip">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    Business hours
+                  </span>
+                {/if}
+                {#if c.rules}
+                  <span class="chip">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    Your tone
+                  </span>
+                {/if}
+              </div>
+            {/if}
+
+            <div class="actions">
+              <button class="btn-primary" class:success={copied} on:click={copyDraft}>
+                {#if copied}
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  Copied!
+                {:else}
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  Copy Draft
+                {/if}
+              </button>
+
+              <button class="btn-ghost" on:click={openInGmail}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+                Open in Gmail
+              </button>
+            </div>
+
+            <div class="trust-note">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
               </svg>
-              Open in Gmail
-            </button>
-          </div>
+              Freely never sends. Copy the draft and paste it into Gmail when you're ready.
+            </div>
+          {/if}
 
-          <div class="trust-note">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            Freely never sends. Copy the draft and paste it into Gmail when you're ready.
-          </div>
-        {/if}
-
-        <!-- Skip -->
-        <form method="POST" action="?/skip" use:enhance={() => () => goto('/inbox')}>
-          <button type="submit" class="skip-btn">Skip this email</button>
-        </form>
+        {/if} <!-- end loading else -->
 
       </div>
     </div>
@@ -573,7 +638,31 @@
     border-radius: var(--radius);
   }
 
-  /* Draft box */
+  /* ── Skeletons ── */
+  .skel {
+    background: linear-gradient(90deg, var(--surface) 25%, var(--border-light) 50%, var(--surface) 75%);
+    background-size: 300% 100%;
+    animation: shimmer 1.6s ease infinite;
+    border-radius: 4px;
+  }
+
+  @keyframes shimmer {
+    0%   { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+
+  .skel-subject { height: 26px; width: 70%; margin-bottom: 18px; border-radius: 6px; }
+  .skel-avatar  { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; }
+  .skel-sender  { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .skel-line    { height: 13px; }
+  .skel-line-md { height: 13px; width: 130px; }
+  .skel-line-sm { height: 11px; width: 90px; }
+  .skel-body-lines { display: flex; flex-direction: column; gap: 10px; }
+  .skel-pill    { height: 22px; width: 90px; border-radius: 99px; }
+  .skel-draft-panel { display: flex; flex-direction: column; gap: 12px; }
+  .skel-draft-box { box-shadow: var(--shadow); min-height: 220px; }
+
+  /* Draft reply box */
   .draft-box {
     background: white;
     border: 1px solid var(--border-light);
@@ -583,20 +672,10 @@
     transition: border-color 0.2s, box-shadow 0.2s;
   }
 
-  .draft-box.focus {
+  .draft-box:focus-within {
     border-color: var(--sage-border);
     box-shadow: 0 0 0 3px rgba(92, 122, 110, 0.10), var(--shadow);
   }
-
-  .draft-preview {
-    padding: 22px 24px;
-    font-size: 14.5px;
-    line-height: 1.78;
-    color: var(--text);
-    min-height: 200px;
-  }
-
-  .draft-preview p { margin-bottom: 2px; }
 
   .draft-textarea {
     display: block;
@@ -607,10 +686,11 @@
     color: var(--text);
     border: none;
     outline: none;
-    resize: vertical;
-    min-height: 260px;
+    resize: none;
+    min-height: 200px;
     background: white;
     font-family: var(--font-body);
+    overflow: hidden;
   }
 
   /* Actions */
@@ -666,35 +746,48 @@
 
   .trust-note svg { flex-shrink: 0; margin-top: 1px; }
 
-  .missing-card {
-    padding: 18px 20px;
-    background: var(--amber-bg);
-    border: 1px solid var(--amber-border);
-    border-radius: var(--radius-lg);
+  .attachment-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--text-3);
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    padding: 4px 10px;
+    border-radius: 99px;
   }
 
-  .missing-heading { font-size: 13.5px; font-weight: 600; color: var(--amber); margin-bottom: 10px; }
-
-  .missing-list {
-    list-style: none;
+  .review-reason {
     display: flex;
-    flex-direction: column;
-    gap: 7px;
-    margin-bottom: 14px;
-  }
-
-  .missing-list li {
-    font-size: 13.5px;
-    color: var(--text-2);
-    padding-left: 16px;
-    position: relative;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--terra-bg);
+    border: 1px solid var(--terra-border);
+    border-radius: var(--radius);
+    font-size: 13px;
+    color: var(--terra);
     line-height: 1.5;
   }
 
-  .missing-list li::before { content: '·'; position: absolute; left: 6px; color: var(--amber); font-weight: 700; }
+  .review-reason svg { flex-shrink: 0; margin-top: 1px; }
 
-  .missing-cta { font-size: 12.5px; color: var(--text-3); }
-  .missing-cta a { color: var(--sage); text-decoration: underline; text-underline-offset: 2px; }
+  .draft-started-note {
+    font-size: 12.5px;
+    color: var(--amber);
+    padding: 8px 12px;
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    border-radius: var(--radius);
+  }
+
+  .draft-started-terra {
+    color: var(--terra);
+    background: var(--terra-bg);
+    border-color: var(--terra-border);
+  }
 
   /* Context chips */
   .context-chips {
@@ -753,17 +846,6 @@
     font-size: 14px;
   }
 
-  .skip-btn {
-    font-size: 13px;
-    color: var(--text-3);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    padding: 4px 0;
-    transition: color 0.15s;
-    cursor: pointer;
-  }
-
-  .skip-btn:hover { color: var(--text-2); }
 
   .spinner {
     width: 13px;
