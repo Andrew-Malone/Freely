@@ -22,7 +22,8 @@
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.105.4",
-    "lucide-svelte": "^0.344.0"
+    "lucide-svelte": "^0.344.0",
+    "openai": "^6.37.0"
   },
   "type": "module"
 }
