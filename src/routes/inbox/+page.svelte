@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { page } from '$app/stores';
 
@@ -7,8 +8,50 @@
   let tab = 'inbox';
   let syncing = false;
   let syncMsg = '';
+  let setupMsg = '';
+  let setupError = '';
 
-  $: welcome = $page.url.searchParams.get('welcome') === '1';
+  $: welcome  = $page.url.searchParams.get('welcome') === '1';
+  $: setupMode = $page.url.searchParams.get('setup') === '1';
+
+  onMount(async () => {
+    if (!setupMode) return;
+
+    try {
+      setupMsg = 'Connecting to Gmail…';
+      const syncRes = await fetch('/api/gmail/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ first_sync: true }),
+      });
+      const syncData = await syncRes.json();
+      if (!syncRes.ok) throw new Error(syncData.message ?? 'Gmail sync failed');
+
+      await invalidateAll(); // populate email list while we continue
+
+      setupMsg = 'Learning your writing style…';
+      await fetch('/api/identity/compress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ style_signals: syncData.style_signals ?? null }),
+      });
+
+      if (syncData.best_email_id) {
+        setupMsg = 'Preparing your first draft…';
+        await fetch('/api/drafts/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email_id: syncData.best_email_id }),
+        });
+        goto(`/inbox/${syncData.best_email_id}?first=1`);
+      } else {
+        goto('/inbox?welcome=1', { replaceState: true });
+      }
+    } catch (err) {
+      setupError = err.message || 'Something went wrong during setup.';
+      setupMsg = '';
+    }
+  });
 
   const STATUS = {
     ready:             { label: 'Draft ready',        color: 'sage',  icon: '●' },
@@ -133,6 +176,19 @@
           </div>
         </div>
       </section>
+
+      <!-- Setup banner (shown immediately after onboarding while pipeline runs) -->
+      {#if setupMode && !setupError}
+        <div class="setup-banner" style="animation-delay: 50ms">
+          <span class="spinner-sm" aria-hidden="true" />
+          <span>{setupMsg || 'Getting your inbox ready…'}</span>
+        </div>
+      {:else if setupError}
+        <div class="setup-banner setup-banner-error" style="animation-delay: 50ms">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>{setupError} — you can <button class="setup-retry" on:click={() => goto('/inbox?setup=1')}>try again</button> or sync manually below.</span>
+        </div>
+      {/if}
 
       <!-- Welcome banner (shown after onboarding fallback) -->
       {#if welcome}
@@ -560,6 +616,46 @@
     padding: 60px 0;
     color: var(--text-3);
     font-size: 14px;
+  }
+
+  /* Setup banner */
+  .setup-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px;
+    background: white;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    margin-bottom: 16px;
+    font-size: 14px;
+    color: var(--text-2);
+    animation: up 0.4s var(--ease) both;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .setup-banner-error {
+    background: var(--terra-bg);
+    border-color: var(--terra-border);
+    color: var(--terra);
+  }
+
+  .setup-retry {
+    font-size: 14px;
+    color: var(--sage);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  .spinner-sm {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--sage);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
   }
 
   /* Welcome banner */
