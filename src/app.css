@@ -13,26 +13,31 @@
   --border:       #DDD8CE;
   --border-light: #E8E3D8;
 
+  /* Accent — interactive UI / hovers, borders, focus */
+  --accent:       #e8b86d;
+
   /* Text */
-  --text:   #28251F;
+  --text:   #2d2a24;
   --text-2: #6E6A63;
   --text-3: #ACA89F;
 
-  /* Sage — primary action / trust */
-  --sage:        #5C7A6E;
-  --sage-hover:  #4A6A5E;
-  --sage-bg:     #EAF0EE;
-  --sage-border: #BDD1CB;
+  /* Ready — primary draft state / trustworthy & calm */
+  --ready:        #6F8A72;
+  --ready-hover:  #5F7862;
+  --ready-bg:     #EEF3EC;
+  --ready-border: #B7C8B8;
 
-  /* Amber — missing info */
-  --amber:        #9B7B3A;
-  --amber-bg:     #F5EDDA;
-  --amber-border: #D4B97A;
+  /* Started — secondary draft state / exploratory & conversational */
+  --started:      #9B7B3A;
+  --started-bg:   #F5EDDA;
+  --started-border: #D4B97A;
 
-  /* Terracotta — review carefully */
-  --terra:        #B8654A;
-  --terra-bg:     #F5E8E2;
-  --terra-border: #D4A090;
+  /* Review — tertiary draft state / thoughtful & cautionary */
+  --review:       #B8654A;
+  --review-bg:    #F5E8E2;
+  --review-border: #D4A090;
+
+
 
   /* Typography */
   --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
@@ -46,10 +51,10 @@
   --radius-xl: 20px;
 
   /* Shadows */
-  --shadow-sm:    0 1px 2px rgba(40, 37, 31, 0.05);
-  --shadow:       0 1px 4px rgba(40, 37, 31, 0.06), 0 4px 16px rgba(40, 37, 31, 0.05);
-  --shadow-lg:    0 8px 32px rgba(40, 37, 31, 0.10), 0 2px 8px rgba(40, 37, 31, 0.06);
-  --shadow-hover: 0 2px 8px rgba(40, 37, 31, 0.09), 0 8px 24px rgba(40, 37, 31, 0.08);
+  --shadow-sm:    0 1px 2px rgba(45, 42, 36, 0.05);
+  --shadow:       0 1px 4px rgba(45, 42, 36, 0.06), 0 4px 16px rgba(45, 42, 36, 0.05);
+  --shadow-lg:    0 8px 32px rgba(45, 42, 36, 0.10), 0 2px 8px rgba(45, 42, 36, 0.06);
+  --shadow-hover: 0 2px 8px rgba(45, 42, 36, 0.09), 0 8px 24px rgba(45, 42, 36, 0.08);
 
   /* Easing */
   --ease:        cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -72,7 +77,7 @@ html, body {
 ::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--border); }
 
-::selection { background: var(--sage-bg); color: var(--sage); }
+::selection { background: var(--ready-bg); color: var(--ready); }
 
 a { color: inherit; text-decoration: none; }
 

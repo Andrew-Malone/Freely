@@ -311,7 +311,7 @@
     transition: background 0.4s var(--ease);
   }
 
-  .track.done { background: var(--sage); }
+  .track.done { background: var(--ready); }
 
   /* Step */
   .step-wrap { min-height: 360px; }
@@ -335,7 +335,7 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--sage);
+    color: var(--ready);
     margin-bottom: 10px;
   }
 
@@ -387,7 +387,7 @@
   }
 
   input:focus, select:focus, textarea:focus {
-    border-color: var(--sage);
+    border-color: var(--ready);
     box-shadow: 0 0 0 3px rgba(92, 122, 110, 0.12);
   }
 
@@ -424,13 +424,13 @@
   }
 
   .tone-card:hover {
-    border-color: var(--sage-border);
-    background: var(--sage-bg);
+    border-color: var(--ready-border);
+    background: var(--ready-bg);
   }
 
   .tone-card.selected {
-    border-color: var(--sage);
-    background: var(--sage-bg);
+    border-color: var(--ready);
+    background: var(--ready-bg);
     box-shadow: 0 0 0 3px rgba(92, 122, 110, 0.10);
   }
 
@@ -439,7 +439,7 @@
     top: 10px;
     right: 12px;
     font-size: 12px;
-    color: var(--sage);
+    color: var(--ready);
     font-weight: 700;
   }
 
@@ -474,11 +474,11 @@
     transition: all 0.15s var(--ease);
   }
 
-  .day-btn:hover { border-color: var(--sage-border); color: var(--sage); }
+  .day-btn:hover { border-color: var(--accent); color: var(--accent); }
 
   .day-btn.on {
-    background: var(--sage);
-    border-color: var(--sage);
+    background: var(--ready);
+    border-color: var(--ready);
     color: white;
   }
 
@@ -539,7 +539,7 @@
 
   .btn-next {
     padding: 11px 26px;
-    background: var(--sage);
+    background: var(--ready);
     color: white;
     border-radius: var(--radius);
     font-size: 15px;
@@ -549,7 +549,7 @@
   }
 
   .btn-next:hover:not(:disabled) {
-    background: var(--sage-hover);
+    background: var(--ready-hover);
     box-shadow: 0 4px 14px rgba(92, 122, 110, 0.34);
     transform: translateY(-1px);
   }
@@ -571,7 +571,7 @@
 
   .save-error {
     font-size: 13px;
-    color: var(--terra);
+    color: var(--review);
     text-align: right;
   }
 

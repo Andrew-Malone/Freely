@@ -54,9 +54,9 @@
   });
 
   const STATUS = {
-    ready:             { label: 'Draft ready',   color: 'sage',  icon: '●' },
-    draft_started:     { label: 'Draft started', color: 'amber', icon: '◐' },
-    review_carefully:  { label: 'Review first',  color: 'terra', icon: '▲' },
+    ready:             { label: 'Draft ready',   color: 'ready',  icon: '●' },
+    draft_started:     { label: 'Draft started', color: 'started', icon: '◐' },
+    review_carefully:  { label: 'Review first',  color: 'review', icon: '▲' },
   };
 
   function formatDate(iso) {
@@ -322,9 +322,9 @@
   }
 
   .gmail-link:hover {
-    color: var(--sage);
-    border-color: var(--sage-border);
-    background: var(--sage-bg);
+    color: var(--accent);
+    border-color: var(--accent);
+    background: rgba(232, 184, 109, 0.12);
     box-shadow: var(--shadow);
     transform: translateY(-1px);
   }
@@ -382,7 +382,7 @@
 
   .sync-msg {
     font-size: 12.5px;
-    color: var(--sage);
+    color: var(--ready);
   }
 
   .sync-btn {
@@ -401,9 +401,9 @@
   }
 
   .sync-btn:hover:not(:disabled) {
-    color: var(--sage);
-    border-color: var(--sage-border);
-    background: var(--sage-bg);
+    color: var(--accent);
+    border-color: var(--accent);
+    background: rgba(232, 184, 109, 0.12);
   }
 
   .sync-btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -412,7 +412,7 @@
     width: 13px;
     height: 13px;
     border: 2px solid var(--border);
-    border-top-color: var(--sage);
+    border-top-color: var(--ready);
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
@@ -466,7 +466,7 @@
   .tab:hover { color: var(--text); }
   .tab.active {
     color: var(--text);
-    border-bottom-color: var(--sage);
+    border-bottom-color: var(--accent);
   }
 
   .badge {
@@ -480,8 +480,8 @@
   }
 
   .badge.sage {
-    background: var(--sage-bg);
-    color: var(--sage);
+    background: rgba(232, 184, 109, 0.12);
+    color: var(--accent);
   }
 
   /* Email list */
@@ -530,7 +530,7 @@
     border-color: var(--border);
   }
 
-  .card-btn:hover::before { background: var(--sage); }
+  .card-btn:hover::before { background: var(--accent); }
 
   /* Status pill */
   .status {
@@ -547,9 +547,9 @@
 
   .status-icon { font-size: 8px; }
 
-  .status-sage  { background: var(--sage-bg);  color: var(--sage);  }
-  .status-amber { background: var(--amber-bg); color: var(--amber); }
-  .status-terra { background: var(--terra-bg); color: var(--terra); }
+  .status-ready  { background: var(--ready-bg);  color: var(--ready);  }
+  .status-started { background: var(--started-bg); color: var(--started); }
+  .status-review { background: var(--review-bg); color: var(--review); }
 
   /* Card content */
   .card-body { flex: 1; }
@@ -635,14 +635,14 @@
   }
 
   .setup-banner-error {
-    background: var(--terra-bg);
-    border-color: var(--terra-border);
-    color: var(--terra);
+    background: var(--review-bg);
+    border-color: var(--review-border);
+    color: var(--review);
   }
 
   .setup-retry {
     font-size: 14px;
-    color: var(--sage);
+    color: var(--ready);
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
@@ -652,7 +652,7 @@
     width: 14px;
     height: 14px;
     border: 2px solid var(--border);
-    border-top-color: var(--sage);
+    border-top-color: var(--ready);
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
@@ -664,15 +664,15 @@
     align-items: flex-start;
     gap: 14px;
     padding: 16px 20px;
-    background: var(--sage-bg);
-    border: 1px solid var(--sage-border);
+    background: var(--ready-bg);
+    border: 1px solid var(--ready-border);
     border-radius: var(--radius-lg);
     margin-bottom: 20px;
     animation: up 0.5s var(--ease) both;
   }
 
   .welcome-icon {
-    color: var(--sage);
+    color: var(--ready);
     flex-shrink: 0;
     margin-top: 1px;
   }
@@ -686,7 +686,7 @@
   .welcome-text strong {
     display: block;
     font-weight: 600;
-    color: var(--sage);
+    color: var(--ready);
     margin-bottom: 2px;
   }
 </style>

@@ -194,8 +194,8 @@
   }
 
   .google-btn:hover {
-    border-color: var(--sage-border);
-    background: var(--sage-bg);
+    border-color: var(--ready-border);
+    background: var(--ready-bg);
     box-shadow: var(--shadow);
     transform: translateY(-1px);
   }
@@ -234,7 +234,7 @@
     width: 16px;
     height: 16px;
     border: 2px solid var(--border);
-    border-top-color: var(--sage);
+    border-top-color: var(--ready);
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     flex-shrink: 0;
@@ -246,10 +246,10 @@
 
   .error-msg {
     font-size: 13px;
-    color: var(--terra);
+    color: var(--review);
     text-align: center;
-    background: var(--terra-bg);
-    border: 1px solid var(--terra-border);
+    background: var(--review-bg);
+    border: 1px solid var(--review-border);
     padding: 8px 14px;
     border-radius: var(--radius-sm);
     width: 100%;
